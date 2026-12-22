@@ -1,0 +1,28 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Cairo&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css?v=3">
+<title>لوحة التحكم</title>
+<main>
+<h1>لوحة التحكم</h1>
+<p>عدّل، ثم نزّل ملف data.json وارفعه مكان القديم على الاستضافة.</p>
+<label>اسم الموقع<input id="title"></label>
+<h2>الفيديوهات</h2>
+<div id="rows"></div>
+<button id="add">إضافة فيديو</button>
+<button id="save">تنزيل data.json</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function row(v={title:"",url:""}){
+  const d=document.createElement("div");d.className="row";
+  const t=document.createElement("input"),u=document.createElement("input"),x=document.createElement("button");
+  t.placeholder="عنوان الفيديو";t.value=v.title;u.placeholder="رابط يوتيوب أو MP4";u.value=v.url;u.dir="ltr";
+  x.textContent="حذف الفيديو";x.onclick=()=>d.remove();d.append(t,u,x);$("rows").append(d);
+}
+$("add").onclick=()=>row();
+$("save").onclick=()=>{
+  const data={title:$("title").value,
+    videos:[...$("rows").children].map(d=>{const[t,u]=d.querySelectorAll("input");return{title:t.value,url:u.value.trim()}}).filter(v=>v.url)};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));a.download="data.json";a.click();
+};
+fetch("data.json").then(r=>r.json()).then(c=>{$("title").value=c.title;c.videos.forEach(row)})
+.catch(()=>{$("save").disabled=true;$("rows").textContent="تعذر قراءة data.json. افتح اللوحة من الموقع بعد رفعه."});
+</script></html>

@@ -1,0 +1,91 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Cairo&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css?v=5">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0c3b35"><link rel="apple-touch-icon" href="icon-192.png"><title>القرآن الكريم</title>
+<header><button id="theme" aria-label="تغيير الإضاءة">☾ ليلي</button><div id="color" role="group" aria-label="لون السمة"><button type="button" data-c="" style="--s:#0f7a63" aria-label="سمة أخضر" title="أخضر"></button><button type="button" data-c="blue" style="--s:#2b6cb0" aria-label="سمة أزرق" title="أزرق"></button><button type="button" data-c="brown" style="--s:#a0662c" aria-label="سمة بني" title="بني"></button><button type="button" data-c="purple" style="--s:#7e4fb5" aria-label="سمة بنفسجي" title="بنفسجي"></button></div><h1 id="title">القرآن الكريم</h1><p>قراءة واستماع</p></header>
+<div class="layout">
+<aside><input id="q" placeholder="ابحث باسم السورة" aria-label="بحث"><nav id="list"></nav></aside>
+<section><h2 id="name"></h2><div id="text" aria-live="polite">جارٍ التحميل…</div></section>
+</div>
+<div id="videos"></div>
+<footer><select id="reciter" aria-label="القارئ"></select><button id="prev">السابقة</button><button id="next">التالية</button><audio id="audio" controls preload="none"></audio><button id="dl">⬇ حمّل السورة</button><button id="all">⬇ حمّل كل السور</button><small id="msg" role="status"></small></footer>
+<script>
+const $=id=>document.getElementById(id),root=document.documentElement;
+const names=["محمد اللحيدان","محمد صديق المنشاوي","ياسر الدوسري","عبدالباسط عبدالصمد","محمود خليل الحصري"];
+let surahs=[],reciters=[],cur=1;
+const get=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()});
+const strip=t=>t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g,"").replace(/[أإآٱ]/g,"ا");
+function theme(t){root.dataset.theme=t;$("theme").textContent=t==="dark"?"☀ نهاري":"☾ ليلي";try{localStorage.theme=t}catch{}}
+let saved;try{saved=localStorage.theme}catch{}
+theme(saved||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"));
+function color(c){root.dataset.color=c;for(const b of $("color").children)b.setAttribute("aria-pressed",b.dataset.c===c);try{localStorage.color=c}catch{}}
+let sc;try{sc=localStorage.color}catch{}
+color(sc||"");for(const b of $("color").children)b.onclick=()=>color(b.dataset.c);
+$("theme").onclick=()=>theme(root.dataset.theme==="dark"?"light":"dark");
+function sound(play){
+  const pick=reciters[$("reciter").value],a=$("audio");$("msg").textContent="";
+  if(!pick)return;
+  const has=r=>r.moshaf.find(m=>m.list.includes(String(cur)));
+  const r=has(pick)?pick:reciters.find(has);
+  if(!r){a.removeAttribute("src");a.load();$("msg").textContent="صوت السورة دي مش متاح حاليًا.";return}
+  if(r!==pick)$("msg").textContent="السورة دي مش متاحة بصوت "+pick.name+"، فهتسمعها بصوت "+r.name+".";
+  const url=has(r).server+String(cur).padStart(3,"0")+".mp3";a.dataset.url=url;a.pause();
+  const set=src=>{if(a.dataset.url!==url)return;if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src);a.src=src;if(play)a.play().catch(()=>{})};
+  Promise.resolve().then(()=>caches.open("audio")).then(c=>c.match(url)).then(async m=>set(m?URL.createObjectURL(await m.blob()):url)).catch(()=>set(url));
+}
+async function show(n,play){
+  cur=n;location.hash=n;sound(play);
+  for(const b of $("list").children)b.classList.toggle("on",+b.value===n);
+  $("name").textContent=surahs[n-1]?.name||"";$("text").textContent="جارٍ التحميل…";
+  try{
+    const d=(await get("https://api.alquran.cloud/v1/surah/"+n+"/quran-uthmani")).data;
+    if(cur!==n)return;
+    $("text").replaceChildren(...d.ayahs.flatMap(a=>{const s=document.createElement("span");s.className="n";s.textContent="﴿"+a.numberInSurah.toLocaleString("ar-EG")+"﴾";return[a.text,s]}));
+  }catch{$("text").textContent="تعذر تحميل السورة. تأكد من الإنترنت واختارها تاني."}
+}
+function fill(list){$("list").replaceChildren(...list.map(s=>{const b=document.createElement("button");b.value=s.number;b.textContent=s.number.toLocaleString("ar-EG")+" · "+s.name;b.className=s.number===cur?"on":"";b.onclick=()=>{show(s.number,true);$("name").scrollIntoView()};return b}))}
+function videos(list){
+  for(const v of list){
+    const box=document.createElement("article"),h=document.createElement("h3");h.textContent=v.title;
+    const yt=v.url.match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/),m=document.createElement(yt?"iframe":"video");
+    if(yt){m.src="https://www.youtube.com/embed/"+yt[1];m.allowFullscreen=true;m.title=v.title}else{m.src=v.url;m.controls=true;m.preload="metadata"}
+    box.append(h,m);$("videos").append(box);
+  }
+}
+$("q").oninput=e=>fill(surahs.filter(s=>strip(s.name).includes(strip(e.target.value))));
+$("reciter").onchange=()=>sound(true);
+$("next").onclick=()=>show(cur%114+1,true);
+$("prev").onclick=()=>show((cur+112)%114+1,true);
+$("audio").onended=()=>show(cur%114+1,true);
+async function save(n){
+  const pick=reciters[$("reciter").value],has=r=>r.moshaf.find(m=>m.list.includes(String(n)));
+  const r=pick&&has(pick)?pick:reciters.find(has);if(!r)throw 0;
+  const url=has(r).server+String(n).padStart(3,"0")+".mp3",c=await caches.open("audio");
+  if(!await c.match(url))await c.add(url);
+  const t=await caches.open("quran-v1"),u="https://api.alquran.cloud/v1/surah/"+n+"/quran-uthmani";
+  if(!await t.match(u))await t.add(u);
+}
+async function download(list){
+  $("dl").disabled=$("all").disabled=true;let done=0;
+  try{
+    navigator.storage?.persist?.();
+    await(await caches.open("quran-v1")).add("https://api.alquran.cloud/v1/surah");
+    for(const n of list){$("msg").textContent="جارٍ التحميل "+(done+1)+" من "+list.length+"… سيب التطبيق مفتوح";await save(n);done++}
+    $("msg").textContent="تم التحميل، وتقدر تسمعه من غير نت.";
+  }catch{$("msg").textContent="التحميل وقف بعد "+done+" سورة. تأكد من النت والمساحة وجرّب تاني."}
+  $("dl").disabled=$("all").disabled=false;
+}
+$("dl").onclick=()=>download([cur]);
+$("all").onclick=()=>download(Array.from({length:114},(_,i)=>i+1));
+get("data.json").then(c=>{$("title").textContent=c.title;videos(c.videos)}).catch(()=>{});
+get("https://www.mp3quran.net/api/v3/reciters?language=ar").then(d=>{
+  reciters=names.map(name=>{
+    const r=d.reciters.find(x=>strip(x.name).replace(/\s/g,"")===strip(name).replace(/\s/g,""));if(!r)return;
+    const score=m=>(m.name.includes("حفص")?1000:0)+(m.name.includes("مرتل")?500:0)+ +m.surah_total;
+    const moshaf=[...r.moshaf].sort((a,b)=>score(b)-score(a)).map(m=>({server:m.server,list:m.surah_list.split(",")}));
+    return{name,moshaf};
+  }).filter(Boolean);
+  $("reciter").replaceChildren(...reciters.map((r,i)=>new Option("الشيخ "+r.name,i)));sound(false);
+}).catch(()=>$("msg").textContent="تعذر تحميل القراء. حدّث الصفحة.");
+get("https://api.alquran.cloud/v1/surah").then(d=>{surahs=d.data;fill(surahs);const n=+location.hash.slice(1);show(n>=1&&n<=114?n:1)})
+.catch(()=>$("text").textContent="تعذر تحميل السور. حدّث الصفحة.");
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></html>
